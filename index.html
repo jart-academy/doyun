@@ -139,6 +139,7 @@ button{cursor:pointer}
 .up li span{flex:1}
 .acct{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:30px;padding:14px 16px;border-radius:16px;background:var(--tab)}
 .acct span{flex:1 1 12em;font-size:14px;font-weight:500}
+.pushmsg{flex:1 1 100%;margin:0;font-size:14px;color:var(--mute)}
 .foot{color:var(--mute);font-size:13px;padding-block:24px calc(40px + env(safe-area-inset-bottom,0px));display:grid;gap:4px}
 @media (prefers-reduced-motion:reduce){.now .dot{animation:none!important}}
 @media (max-width:400px){.steps li{grid-template-columns:5.2em minmax(0,1fr);gap:8px}.t b{font-size:21px}.t i{display:block;margin:0}}
@@ -197,7 +198,7 @@ button{cursor:pointer}
   <h2 class="sec" id="wkhead">이번 주 한눈에</h2>
   <ul class="week" id="week"></ul>
 
-  <div class="acct" id="acct" hidden><span id="acctmsg"></span><button type="button" class="btn main" id="loginbtn">구글로 로그인</button><button type="button" class="btn" id="logoutbtn" hidden>로그아웃</button></div>
+  <div class="acct" id="acct" hidden><span id="acctmsg"></span><button type="button" class="btn main" id="loginbtn">구글로 로그인</button><button type="button" class="btn" id="pushbtn" hidden>🔔 알림 켜기</button><button type="button" class="btn" id="logoutbtn" hidden>로그아웃</button><p class="pushmsg" id="pushmsg" hidden></p></div>
 
   <div class="foot"><span id="sync"></span><span id="foot"></span></div>
 </main>
@@ -205,6 +206,7 @@ button{cursor:pointer}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script>
 {
 /* ───── 기본 시간표: 여기만 고치면 됩니다 ───── */
@@ -578,6 +580,9 @@ document.addEventListener('click', e => {
 });
 
 /* ── 가족 공유 (Firebase) ── */
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const UA = navigator.userAgent;
+const isIOS = /iphone|ipad|ipod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let subWeek = '', lastErr = '';
 function subscribe(){
   if (unsub){ unsub(); unsub = null; }
@@ -588,7 +593,7 @@ function subscribe(){
     changes = snap.docs.map(d => clean(d.id, d.data())).filter(Boolean);
     canWrite = true;
     $('sync').textContent = snap.metadata.fromCache ? '오프라인 · 마지막으로 받은 변경 사항을 보여 줘요.' : '변경 사항이 가족 모두에게 바로 보여요.';
-    renderAll(); renderAcct();
+    renderAll(); renderAcct(); refreshPush();
   }, err => {
     changes = []; unsub = null; lastErr = (err && err.code) || 'unknown';
     if (err && err.code === 'permission-denied'){ canWrite = false; $('sync').textContent = ''; }
@@ -601,6 +606,7 @@ function renderAcct(){
   if (!auth){ box.hidden = true; return; }
   box.hidden = false;
   $('loginbtn').hidden = !!me; $('logoutbtn').hidden = !me;
+  renderPush();
   const mail = me && (me.email || (me.providerData || []).map(x => x && x.email).find(Boolean) || '이메일 없는 계정');
   $('acctmsg').textContent = !me ? '가족 계정으로 로그인하면 휴원·임시 변경을 함께 보고 고칠 수 있어요.'
     : canWrite === false ? `${mail}은(는) 가족 목록에 없는 계정이에요. 규칙에 적은 이메일과 같은지 확인하고, 다르면 로그아웃 후 그 계정으로 로그인해 주세요. (${lastErr})`
@@ -637,7 +643,61 @@ $('loginbtn').addEventListener('click', async () => {
     else if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') $('acctmsg').textContent = '로그인하지 못했어요. 다시 눌러 주세요.';
   }
 });
-$('logoutbtn').addEventListener('click', () => auth.signOut());
+$('logoutbtn').addEventListener('click', async () => { await pushOff(true); auth.signOut(); });
+
+/* ── 푸시 알림: 다른 가족이 변경을 등록하면 이 휴대폰으로 알림 (내가 등록한 건 안 옴 → 서버 함수가 걸러 줌) ── */
+let messaging = null, pushTok = '', pushBusy = false, pushChecked = false;
+try { pushTok = localStorage.getItem('doyun-push') || ''; } catch (e) {}
+const savePushTok = t => { pushTok = t; try { t ? localStorage.setItem('doyun-push', t) : localStorage.removeItem('doyun-push'); } catch (e) {} };
+const pushOK = () => { try { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!(window.firebase && firebase.messaging && firebase.messaging.isSupported()); } catch (e) { return false; } };
+const myName = () => String((me && (me.displayName || (me.email || '').split('@')[0])) || '가족').slice(0,40);
+function renderPush(){
+  const b = $('pushbtn'), m = $('pushmsg');
+  if (!me || canWrite !== true){ b.hidden = true; m.hidden = true; return; }
+  if (!pushOK()){
+    b.hidden = true;
+    m.hidden = !isIOS;
+    m.textContent = standalone ? '이 아이폰은 알림을 지원하지 않아요. iOS 16.4 이상으로 업데이트해 주세요.' : '아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요. 위의 📲 앱 설치를 먼저 해 주세요.';
+    return;
+  }
+  const perm = Notification.permission, on = perm === 'granted' && !!pushTok;
+  b.hidden = false; b.disabled = pushBusy;
+  b.textContent = pushBusy ? '잠시만요…' : on ? '🔕 알림 끄기' : '🔔 알림 켜기';
+  m.hidden = !(on || perm === 'denied');
+  m.textContent = perm === 'denied' ? '이 휴대폰에서 알림이 차단돼 있어요. 휴대폰 설정 → 알림에서 이 앱(또는 브라우저)을 허용해 주세요.'
+    : '다른 가족이 휴원·변경을 등록하면 이 휴대폰으로 알림이 와요. 내가 등록한 건 오지 않아요.';
+}
+async function saveToken(){
+  const reg = await navigator.serviceWorker.ready;
+  messaging = messaging || firebase.messaging();
+  const t = await messaging.getToken({serviceWorkerRegistration: reg});
+  if (!t) throw new Error('no token');
+  if (pushTok && pushTok !== t) db.collection('tokens').doc(pushTok).delete().catch(() => {});
+  await db.collection('tokens').doc(t).set({uid: me.uid, name: myName(), at: new Date().toISOString(), ua: navigator.userAgent.slice(0,200)});
+  savePushTok(t);
+}
+async function pushOn(){
+  pushBusy = true; renderPush();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') await saveToken();
+  } catch (e) { $('pushmsg').hidden = false; $('pushmsg').textContent = '알림을 켜지 못했어요. 잠시 후 다시 눌러 주세요.'; pushBusy = false; $('pushbtn').disabled = false; $('pushbtn').textContent = '🔔 알림 켜기'; return; }
+  pushBusy = false; renderPush();
+}
+async function pushOff(quiet){
+  const t = pushTok; if (!t) return;
+  savePushTok('');
+  try { await db.collection('tokens').doc(t).delete(); } catch (e) {}
+  try { messaging = messaging || firebase.messaging(); await messaging.deleteToken(); } catch (e) {}
+  if (!quiet) renderPush();
+}
+/* 앱을 열 때마다 알림 주소를 새로 고쳐 둠 (휴대폰이 주소를 바꾸는 경우 대비) */
+function refreshPush(){
+  if (pushChecked || !pushTok || !pushOK() || Notification.permission !== 'granted') return;
+  pushChecked = true;
+  saveToken().catch(() => {}).finally(renderPush);
+}
+$('pushbtn').addEventListener('click', () => { if (pushBusy) return; (pushTok && Notification.permission === 'granted') ? pushOff(false) : pushOn(); });
 
 /* ── 테마: 각자 폰에만 저장 ── */
 function setSkin(k, save){
@@ -653,9 +713,6 @@ $('skinbtn').addEventListener('click', () => { const s = $('skins'); s.hidden = 
 $('skins').addEventListener('click', e => { const b = e.target.closest('.sw'); if (b) setSkin(b.dataset.skin, true); });
 
 /* ── 앱 설치 (PWA) ── */
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const UA = navigator.userAgent;
-const isIOS = /iphone|ipad|ipod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isAndroid = /android/i.test(UA);
 /* 카카오톡·네이버·인스타 등 앱 안의 브라우저: 여기서는 설치가 안 됨 → 진짜 브라우저로 열도록 안내 */
 const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|; wv\)/i.test(UA);

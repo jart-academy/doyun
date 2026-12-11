@@ -3,7 +3,7 @@
    - 폰트·Firebase 라이브러리: 한 번 받으면 저장해 두고 씀
    - 가족 공유 데이터(Firestore)·로그인: 여기서 건드리지 않음 (Firebase가 직접 오프라인 처리)
    파일 목록을 바꾸면 VERSION 숫자를 올려 주세요. */
-const VERSION = 'doyun-v5';
+const VERSION = 'doyun-v6';
 const SHELL = ['./', './index.html', './manifest.json', './firebase-config.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 const LIBS = ['https://www.gstatic.com/firebasejs/', 'https://fonts.googleapis.com/', 'https://fonts.gstatic.com/'];
@@ -33,4 +33,29 @@ self.addEventListener('fetch', e => {
       return res;
     })));
   }
+});
+
+/* ── 푸시 알림 표시 ──
+   서버 함수(functions/index.js)가 보낸 알림을 받아 휴대폰 알림으로 띄움 */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {body: e.data ? e.data.text() : ''}; }
+  const n = d.notification || {}, x = d.data || d;
+  const title = n.title || x.title || '도윤 시간표';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: n.body || x.body || '시간표에 변경이 있어요.',
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    tag: x.tag || undefined,
+    renotify: !!x.tag,
+    data: {url: x.url || self.registration.scope}
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+    for (const c of list) if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
 });

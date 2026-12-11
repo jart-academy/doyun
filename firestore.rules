@@ -23,6 +23,16 @@ service cloud.firestore {
         && (!('title' in d) || (d.title is string && d.title.size() <= 30));
     }
 
+    // 알림 받을 휴대폰 주소: 각자 자기 것만 등록·삭제 (읽기는 서버 함수만)
+    match /tokens/{token} {
+      allow create, update: if family()
+        && request.resource.data.keys().hasOnly(['uid','name','at','ua'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 200;
+      allow delete: if family() && resource.data.uid == request.auth.uid;
+    }
+
     match /changes/{id} {
       allow read: if family();
       allow create: if family() && validChange();

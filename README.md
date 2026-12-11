@@ -58,3 +58,33 @@
   가족이 바꾼 내용(휴원·메모 등)은 로그인한 가족만 볼 수 있어요.
   걱정되면 `index.html` 의 학원 이름이나 제목을 별명으로 바꿔 두세요.
 - claude.ai 버전에 저장돼 있던 변경 사항은 자동으로 옮겨지지 않아요. 다가오는 변경만 새 앱에서 다시 입력해 주세요.
+
+## 변경 알림 (푸시)
+
+다른 가족이 휴원·임시 변경·메모·일정 추가를 등록하면 휴대폰으로 알림이 와요. **내가 등록한 건 나에게 오지 않아요.**
+
+- `functions/index.js`: 변경이 등록되면 알림을 보내는 서버 함수 (Firebase Cloud Functions)
+- `sw.js` 아래쪽: 받은 알림을 휴대폰 알림으로 띄움
+
+### 처음 한 번 설정
+
+1. **요금제**: Firebase 콘솔 왼쪽 아래 **업그레이드** → **Blaze(종량제)**. 가족 사용량은 무료 한도 안이에요.
+   예산 알림을 1,000원 정도로 걸어 두면 안심돼요.
+2. **규칙**: Firestore → 규칙에 `firestore.rules`의 `match /tokens/{token} { ... }` 블록을 `match /changes/{id}` 위에 추가하고 **게시**.
+3. **서버 함수 올리기**: https://shell.cloud.google.com 을 열고 (Firebase와 같은 구글 계정) 아래를 붙여 넣기
+   ```
+   git clone https://github.com/jart-academy/doyun && cd doyun
+   npm --prefix functions install
+   npx -y firebase-tools@latest deploy --only functions --project doyun-b495d --force
+   ```
+   - 로그인하라고 나오면 `npx -y firebase-tools@latest login --no-localhost` 를 먼저 실행하고 안내대로.
+   - 처음엔 "권한/Eventarc" 오류가 날 수 있어요. 5분 뒤 마지막 줄만 다시 실행하면 돼요.
+
+### 각 휴대폰에서
+
+앱(홈 화면에 설치한 것) → 맨 아래 **🔔 알림 켜기** → 허용.
+아이폰은 iOS 16.4 이상, **홈 화면에 추가한 앱**에서만 돼요.
+
+### 수업 이름을 바꿨다면
+
+`functions/index.js`의 `CLASS` 목록도 같이 고치고 3번을 다시 실행해 주세요 (안 고쳐도 알림은 가요).
