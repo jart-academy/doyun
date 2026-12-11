@@ -7,7 +7,8 @@
 
 | 파일 | 하는 일 |
 |---|---|
-| `index.html` | 앱 화면 전체. **기본 시간표는 이 파일 위쪽 `WEEK` 부분**에서 고쳐요 |
+| `index.html` | 앱 화면 전체 |
+| `schedule.json` | **기본 시간표**. 앱과 알림 서버가 함께 읽어요. 시간표는 여기만 고치면 돼요 |
 | `manifest.json` | 앱 이름·아이콘 (설치용) |
 | `sw.js` | 오프라인 동작 |
 | `firebase-config.js` | 가족 공유용 Firebase 주소 (2단계에서 채움) |
@@ -48,7 +49,7 @@
 
 ## 나중에 고칠 때
 
-- 기본 시간표·디자인: `index.html` 을 고쳐서 GitHub에 다시 올리면 돼요. 앱은 다음에 열 때 새 버전을 받아요
+- 기본 시간표: `schedule.json`, 디자인: `index.html` 을 고쳐서 GitHub에 다시 올리면 돼요. 앱은 다음에 열 때 새 버전을 받아요
   (안 바뀌어 보이면 앱을 완전히 닫았다 다시 열어 주세요).
 - `sw.js` 의 파일 목록을 바꿨을 때만 `VERSION` 숫자를 올려요 (`doyun-v1` → `doyun-v2`).
 
@@ -85,6 +86,16 @@
 앱(홈 화면에 설치한 것) → 맨 아래 **🔔 알림 켜기** → 허용.
 아이폰은 iOS 16.4 이상, **홈 화면에 추가한 앱**에서만 돼요.
 
-### 수업 이름을 바꿨다면
+### 학원 차량 탑승 알림
 
-`functions/index.js`의 `CLASS` 목록도 같이 고치고 3번을 다시 실행해 주세요 (안 고쳐도 알림은 가요).
+`schedule.json`에서 첫 단계가 `"bus"`(학원 차량)인 수업은 **탑승 30분 전**에 알림을 켠 가족 모두에게 알림이 가요.
+휴원이면 안 가고, 임시 변경이면 바뀐 시간 기준으로 가요. 하원 차량은 알리지 않아요.
+시간을 바꾸려면 `functions/index.js`의 `BUS_LEAD_MIN`을 고치고 3번을 다시 실행해요.
+
+### 서버 함수를 고친 뒤 다시 올리기
+
+Cloud Shell에서:
+```
+cd ~/doyun && git pull && npm --prefix functions install && npx -y firebase-tools@latest deploy --only functions --project doyun-b495d --force
+```
+(`schedule.json`만 고쳤을 땐 다시 올릴 필요 없어요. 서버가 10분 안에 새 시간표를 읽어요.)

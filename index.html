@@ -212,33 +212,19 @@ button{cursor:pointer}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
-<script>
+<script type="module">
 {
-/* ───── 기본 시간표: 여기만 고치면 됩니다 ───── */
-const UPDATED = '2026-12-07';
-const ACADEMY = {
-  kai:    {n:'카이 학원',        k:'카', c:'--kai'},
-  read:   {n:'리드인',           k:'리', c:'--read'},
-  violin: {n:'제이아트 음악학원', k:'제', c:'--violin'},
-  eye:    {n:'눈높이',           k:'눈', c:'--eye'},
-  ball:   {n:'한강 리틀 야구단',  k:'야', c:'--ball'},
-  math:   {n:'수학 과외',        k:'수', c:'--math'}
-};
-// id=수업 고유 이름(바꾸지 마세요) · s=표시 이름 · e=과목 이모티콘
-// [시각(24시간), 할 일, 이동방법: bus=학원 차량, walk=도보, car=아빠 차, ''=표시 안 함]
-const WEEK = [
-  /* 월 */ [{id:'eng1', a:'kai', s:'영어1', e:'🔤', steps:[['15:10','등원','bus'],['17:00','하원','bus']]}],
-  /* 화 */ [{id:'eng2', a:'kai', s:'영어2', e:'🔤', steps:[['15:10','등원','bus'],['16:00','하원','bus']]}],
-  /* 수 */ [{id:'read', a:'read', s:'독서', e:'📚', steps:[['17:30','등원','walk'],['18:30','하원','walk']]},
-           {id:'vio', a:'violin', s:'바이올린', e:'🎻', steps:[['18:30','등원','walk'],['19:30','하원','walk']]}],
-  /* 목 */ [{id:'eng3', a:'kai', s:'영어3', e:'🔤', steps:[['15:10','등원','bus'],['17:00','하원','bus']]},
-           {id:'hist', a:'eye', s:'국사', e:'🏯', steps:[['17:00','등원','walk'],['17:30','하원','walk']]}],
-  /* 금 */ [{id:'kor', a:'eye', s:'국어', e:'✏️', steps:[['15:00','등원','car'],['16:00','하원','walk']]},
-           {id:'vioP', a:'violin', s:'바이올린 연습', e:'🎻', steps:[['16:00','등원','walk'],['17:00','하원','walk']]}],
-  /* 토 */ [{id:'base1', a:'ball', s:'야구1', e:'⚾', steps:[['08:30','등원','bus'],['12:30','하원','bus']]},
-           {id:'math', a:'math', s:'수학', e:'🧮', steps:[['15:00','수업 시작',''],['16:30','수업 끝','']]}],
-  /* 일 */ [{id:'base2', a:'ball', s:'야구2', e:'⚾', steps:[['14:00','등원','bus'],['18:00','하원','bus']]}]
-];
+/* ───── 기본 시간표는 schedule.json 에 있어요 (앱과 알림 서버가 함께 읽음) ───── */
+let SCH = null;
+try { SCH = await (await fetch('schedule.json', {cache:'no-cache'})).json(); } catch (e) {}
+if (!SCH || !Array.isArray(SCH.week) || SCH.week.length !== 7 || !SCH.academies){
+  document.getElementById('now').innerHTML = '<span class="dot"></span><div><b>시간표를 불러오지 못했어요</b><span class="sub">인터넷 연결을 확인하고 앱을 다시 열어 주세요.</span></div>';
+  throw new Error('schedule.json');
+}
+const UPDATED = String(SCH.updated || '');
+const ACADEMY = SCH.academies;
+// id=수업 고유 이름 · s=표시 이름 · e=과목 이모티콘 · steps=[시각, 할 일, 이동방법]
+const WEEK = SCH.week;
 const SKINS = [['bus','스쿨버스','#ffc83d'],['sky','하늘','#7cc4ff'],['mint','민트','#6fd6b4'],['pink','벚꽃','#ffb3c7'],['night','밤하늘','#2b3157']];
 const ALERT_MIN = 15;   // 화면에서 '곧 출발' 표시 시작 (분 전)
 /* ─────────────────────────────────────── */
@@ -786,7 +772,10 @@ $('installbtn').addEventListener('click', async () => {
   if (deferred){ deferred.prompt(); await deferred.userChoice.catch(() => {}); deferred = null; return; }
   if ($('iosinfo').hidden) installHelp(); else $('iosinfo').hidden = true;
 });
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator){
+  const regSW = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (document.readyState === 'complete') regSW(); else window.addEventListener('load', regSW);
+}
 
 $('foot').textContent = `기본 시간표 마지막 수정 ${UPDATED.replace(/-/g,'.')}`;
 clock(); sel = todayIdx; renderAll();

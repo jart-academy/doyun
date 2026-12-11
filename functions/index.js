@@ -1,57 +1,142 @@
-/* 도윤 시간표 — 변경 알림 서버 함수
-   가족이 휴원·임시 변경·메모·일정 추가를 등록하면,
-   등록한 사람을 뺀 나머지 가족 휴대폰으로 푸시 알림을 보내요. */
+/* 도윤 시간표 — 알림 서버 함수
+   1) notifyChange : 가족이 휴원·임시 변경·메모·일정 추가를 등록하면,
+                     등록한 사람을 뺀 나머지 가족 휴대폰으로 알림
+   2) busReminder  : 학원 차량 등원(탑승) 30분 전에 가족 모두에게 알림
+                     (휴원이면 안 보내고, 임시 변경이면 바뀐 시간 기준)
+   기본 시간표는 앱과 같은 schedule.json 을 읽어요. */
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { getAuth } = require('firebase-admin/auth');
 
 initializeApp();
+const REGION = 'asia-northeast3';
 const APP_URL = 'https://jart-academy.github.io/doyun/';
+const BUS_LEAD_MIN = 30;   // 탑승 몇 분 전에 알릴지
+const STEP_MIN = 5;        // 서버가 확인하는 간격 (분)
 
-// 수업 id → 이름 (index.html의 WEEK와 맞춰 두세요. 없어도 알림은 가요)
-const CLASS = {
-  eng1: '🔤 영어1', eng2: '🔤 영어2', eng3: '🔤 영어3', read: '📚 독서', vio: '🎻 바이올린',
-  hist: '🏯 국사', kor: '✏️ 국어', vioP: '🎻 바이올린 연습', base1: '⚾ 야구1', math: '🧮 수학', base2: '⚾ 야구2'
+/* ── 시간표 (schedule.json) ── */
+let cache = { at: 0, data: null };
+async function schedule() {
+  if (cache.data && Date.now() - cache.at < 10 * 60 * 1000) return cache.data;
+  try {
+    const r = await fetch(APP_URL + 'schedule.json', { headers: { 'cache-control': 'no-cache' } });
+    if (r.ok) {
+      const d = await r.json();
+      if (Array.isArray(d.week) && d.week.length === 7 && d.academies) cache = { at: Date.now(), data: d };
+    }
+  } catch (e) { console.warn('schedule.json fetch failed', e.message); }
+  return cache.data;
+}
+const classMap = sch => {
+  const m = {};
+  (sch ? sch.week : []).forEach((day, i) => day.forEach(it => { m[it.id] = { ...it, day: i }; }));
+  return m;
 };
-const DN = ['일', '월', '화', '수', '목', '금', '토'];
-const day = s => { const [y, m, d] = String(s).split('-').map(Number); if (!y) return ''; return `${m}/${d}(${DN[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`; };
-const tm = t => { if (!/^\d{2}:\d{2}$/.test(t || '')) return ''; const [h, m] = t.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m).padStart(2, '0')}`; };
 
-function describe(c) {
-  const cls = CLASS[c.c] || '수업';
-  if (c.kind === 'off') return `${cls} ${day(c.date)} 휴원`;
-  if (c.kind === 'move') return `${cls} ${day(c.from)} → ${day(c.date)} ${tm(c.start)} 임시 변경`;
-  if (c.kind === 'add') return `📌 ${c.title || '추가 일정'} ${day(c.date)} ${tm(c.start)} 추가`;
-  if (c.kind === 'memo') return `${cls} ${day(c.date)} 메모`;
-  return '시간표 변경';
+/* ── 날짜·시간 도우미 (한국 시간, 서머타임 없음) ── */
+const DN = ['일', '월', '화', '수', '목', '금', '토'];
+const pad = n => String(n).padStart(2, '0');
+const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const day = s => { const [y, m, d] = String(s).split('-').map(Number); if (!y) return ''; return `${m}/${d}(${DN[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`; };
+const tm = t => { if (!/^\d{2}:\d{2}$/.test(t || '')) return ''; const [h, m] = t.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(m)}`; };
+function seoulNow(date = new Date()) {
+  const k = new Date(date.getTime() + 9 * 3600 * 1000);
+  return {
+    date: `${k.getUTCFullYear()}-${pad(k.getUTCMonth() + 1)}-${pad(k.getUTCDate())}`,
+    idx: (k.getUTCDay() + 6) % 7,               // 0=월 … 6=일 (앱과 같음)
+    min: k.getUTCHours() * 60 + k.getUTCMinutes()
+  };
 }
 
-exports.notifyChange = onDocumentCreated({ document: 'changes/{id}', region: 'asia-northeast3' }, async (event) => {
+/* ── 알림 보내기 ── */
+async function send(tokens, data) {
+  if (!tokens.length) return;
+  const db = getFirestore();
+  const res = await getMessaging().sendEachForMulticast({
+    tokens,
+    data: { url: APP_URL, ...data },
+    webpush: { headers: { Urgency: 'high', TTL: '3600' }, fcmOptions: { link: APP_URL } }
+  });
+  // 더 이상 쓰지 않는 휴대폰(앱 삭제·알림 끔)의 주소는 정리
+  const dead = [];
+  res.responses.forEach((r, i) => {
+    const code = r.error && r.error.code;
+    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token' || code === 'messaging/invalid-argument') dead.push(tokens[i]);
+  });
+  await Promise.all(dead.map(t => db.collection('tokens').doc(t).delete().catch(() => {})));
+}
+
+/* 1) 변경 등록 알림 — 등록한 사람 본인은 제외 */
+exports.notifyChange = onDocumentCreated({ document: 'changes/{id}', region: REGION }, async (event) => {
   const c = event.data && event.data.data();
   if (!c) return;
   const db = getFirestore();
   const snap = await db.collection('tokens').get();
-  // ▼ 등록한 사람(by) 본인 계정의 휴대폰은 빼고 보냄
   const targets = snap.docs.filter(d => d.get('uid') && d.get('uid') !== c.by).map(d => d.id);
   if (!targets.length) return;
 
   let who = '가족';
   try { const u = await getAuth().getUser(c.by); who = u.displayName || (u.email || '').split('@')[0] || who; } catch (e) {}
 
-  const body = describe(c) + (c.note ? ` · ${String(c.note).slice(0, 80)}` : '');
-  const res = await getMessaging().sendEachForMulticast({
-    tokens: targets,
-    data: { title: `🚌 ${who}님이 시간표를 바꿨어요`, body, url: APP_URL, tag: `chg-${event.params.id}` },
-    webpush: { headers: { Urgency: 'high', TTL: '86400' }, fcmOptions: { link: APP_URL } }
-  });
-
-  // 더 이상 쓰지 않는 휴대폰(앱 삭제·알림 끔)의 주소는 정리
-  const dead = [];
-  res.responses.forEach((r, i) => {
-    const code = r.error && r.error.code;
-    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token' || code === 'messaging/invalid-argument') dead.push(targets[i]);
-  });
-  await Promise.all(dead.map(t => db.collection('tokens').doc(t).delete().catch(() => {})));
+  const cl = classMap(await schedule())[c.c];
+  const cls = cl ? `${cl.e} ${cl.s}` : '수업';
+  const what = c.kind === 'off' ? `${cls} ${day(c.date)} 휴원`
+    : c.kind === 'move' ? `${cls} ${day(c.from)} → ${day(c.date)} ${tm(c.start)} 임시 변경`
+    : c.kind === 'add' ? `📌 ${c.title || '추가 일정'} ${day(c.date)} ${tm(c.start)} 추가`
+    : c.kind === 'memo' ? `${cls} ${day(c.date)} 메모` : '시간표 변경';
+  const body = what + (c.note ? ` · ${String(c.note).slice(0, 80)}` : '');
+  await send(targets, { title: `🚌 ${who}님이 시간표를 바꿨어요`, body, tag: `chg-${event.params.id}` });
 });
+
+/* 오늘 학원 차량 등원(탑승) 목록 — 휴원·임시 변경 반영 */
+function busToday(sch, today, changes) {
+  const cls = classMap(sch);
+  const list = [];
+  for (const it of sch.week[today.idx] || []) {
+    const first = it.steps && it.steps[0];
+    if (!first || first[2] !== 'bus') continue;
+    const cancelled = changes.some(c => c.c === it.id && ((c.kind === 'off' && c.date === today.date) || (c.kind === 'move' && c.from === today.date)));
+    if (!cancelled) list.push({ key: `${it.id}`, it, time: first[0], temp: null });
+  }
+  for (const c of changes) {
+    if (c.kind !== 'move' || c.date !== today.date || !cls[c.c]) continue;
+    const it = cls[c.c], first = it.steps[0];
+    if (first[2] !== 'bus' || !/^\d{2}:\d{2}$/.test(c.start || '')) continue;
+    list.push({ key: `m-${c.id}`, it, time: c.start, temp: c });
+  }
+  return list;
+}
+
+/* 2) 학원 차량 탑승 30분 전 알림 — 5분마다 확인 */
+exports.busReminder = onSchedule({ schedule: `every ${STEP_MIN} minutes`, timeZone: 'Asia/Seoul', region: REGION }, async () => {
+  const sch = await schedule();
+  if (!sch) return;
+  const now = seoulNow();
+  const db = getFirestore();
+  const [a, b] = await Promise.all([
+    db.collection('changes').where('date', '==', now.date).get(),
+    db.collection('changes').where('from', '==', now.date).get()
+  ]);
+  const changes = [...a.docs, ...b.docs].map(d => ({ id: d.id, ...d.data() }));
+
+  // 탑승까지 남은 시간이 (30-5, 30]분이면 지금 보냄 → 5분마다 돌아도 한 번만 걸림
+  const due = busToday(sch, now, changes).filter(x => {
+    const left = toMin(x.time) - now.min;
+    return left > BUS_LEAD_MIN - STEP_MIN && left <= BUS_LEAD_MIN;
+  });
+  if (!due.length) return;
+
+  const tokens = (await db.collection('tokens').get()).docs.map(d => d.id);
+  for (const x of due) {
+    // 같은 탑승은 한 번만 (서버가 다시 돌아도 중복 안 됨)
+    try { await db.collection('sent').doc(`bus-${now.date}-${x.key}`).create({ at: new Date().toISOString() }); }
+    catch (e) { continue; }
+    const ac = (sch.academies[x.it.a] || {}).n || '';
+    const body = `${tm(x.time)} ${ac} · ${x.it.e} ${x.it.s} ${x.it.steps[0][1]}` + (x.temp ? ' (임시 변경된 시간)' : '');
+    await send(tokens, { title: `🚌 ${BUS_LEAD_MIN}분 뒤 학원 차량 탑승`, body, tag: `bus-${now.date}-${x.key}` });
+  }
+});
+
