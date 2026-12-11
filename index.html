@@ -601,9 +601,10 @@ function renderAcct(){
   if (!auth){ box.hidden = true; return; }
   box.hidden = false;
   $('loginbtn').hidden = !!me; $('logoutbtn').hidden = !me;
+  const mail = me && (me.email || (me.providerData || []).map(x => x && x.email).find(Boolean) || '이메일 없는 계정');
   $('acctmsg').textContent = !me ? '가족 계정으로 로그인하면 휴원·임시 변경을 함께 보고 고칠 수 있어요.'
-    : canWrite === false ? `${me.email}은(는) 가족 목록에 없는 계정이에요. 규칙에 적은 이메일과 같은지 확인하고, 다르면 로그아웃 후 그 계정으로 로그인해 주세요. (${lastErr})`
-    : `${me.email} 로그인됨`;
+    : canWrite === false ? `${mail}은(는) 가족 목록에 없는 계정이에요. 규칙에 적은 이메일과 같은지 확인하고, 다르면 로그아웃 후 그 계정으로 로그인해 주세요. (${lastErr})`
+    : `${mail} 로그인됨`;
 }
 (function initFirebase(){
   const cfg = window.FIREBASE_CONFIG;
@@ -627,6 +628,8 @@ function renderAcct(){
 })();
 $('loginbtn').addEventListener('click', async () => {
   const p = new firebase.auth.GoogleAuthProvider();
+  p.addScope('email'); p.addScope('profile');
+  p.setCustomParameters({prompt:'select_account'});   // 매번 계정 고르는 화면
   try { await auth.signInWithPopup(p); }
   catch (e) {
     const c = e && e.code;
