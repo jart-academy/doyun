@@ -44,7 +44,7 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid var(--kai);outline-offset:2px}
 
 .top{background:var(--bus);color:var(--busink);margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 22px);padding-bottom:20px}
-.top h1{font-size:clamp(28px,8vw,40px)}
+.top h1{font-size:clamp(28px,8vw,40px);word-break:keep-all}
 .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .skinbtn{flex:none;border:0;border-radius:999px;min-height:40px;padding:6px 14px;font-size:14px;font-weight:700;background:color-mix(in srgb,var(--busink) 12%,transparent);color:var(--busink)}
 .skins{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
@@ -651,14 +651,44 @@ $('skins').addEventListener('click', e => { const b = e.target.closest('.sw'); i
 
 /* ── 앱 설치 (PWA) ── */
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const UA = navigator.userAgent;
+const isIOS = /iphone|ipad|ipod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /android/i.test(UA);
+/* 카카오톡·네이버·인스타 등 앱 안의 브라우저: 여기서는 설치가 안 됨 → 진짜 브라우저로 열도록 안내 */
+const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|; wv\)/i.test(UA);
+const isSafari = isIOS && /Safari/i.test(UA) && !/CriOS|FxiOS|EdgiOS|Whale/i.test(UA);
+const here = location.href.split('#')[0];
 let deferred = null;
+function installHelp(){
+  const box = $('iosinfo');
+  if (inApp && /KAKAOTALK/i.test(UA)){
+    box.innerHTML = `카카오톡 안에서는 앱 설치가 안 돼요. 아래 버튼으로 ${isIOS ? 'Safari' : 'Chrome'}에서 다시 연 뒤 설치해 주세요.<br><button type="button" class="skinbtn" id="openext" style="margin-top:10px">${isIOS ? 'Safari로' : 'Chrome으로'} 열기</button>`;
+  } else if (inApp){
+    box.innerHTML = `이 앱 안의 브라우저에서는 설치가 안 돼요. 오른쪽 위·아래의 <b>⋮</b> 또는 공유 메뉴에서 <b>다른 브라우저로 열기</b>를 눌러 ${isIOS ? 'Safari로' : 'Chrome으로'} 열어 주세요.`;
+  } else if (isIOS && !isSafari){
+    box.innerHTML = '아이폰은 <b>Safari</b>에서 설치하는 게 가장 확실해요. 주소를 Safari로 열고 아래 공유 버튼(□↑) → <b>홈 화면에 추가</b>를 눌러 주세요.';
+  } else if (isIOS){
+    box.innerHTML = '아래쪽 공유 버튼(□↑) → 목록을 내려서 <b>홈 화면에 추가</b> → 오른쪽 위 <b>추가</b>를 누르면 앱처럼 설치돼요.';
+  } else if (/SamsungBrowser/i.test(UA)){
+    box.innerHTML = '삼성 인터넷: 아래 메뉴(≡) → <b>현재 페이지 추가</b> → <b>홈 화면</b>을 눌러 주세요. 또는 Chrome으로 열면 설치 버튼이 떠요.';
+  } else {
+    box.innerHTML = 'Chrome 오른쪽 위 <b>⋮</b> → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러 주세요. 이미 설치했다면 홈 화면에 노란 버스 아이콘이 있어요.';
+  }
+  box.hidden = false;
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#openext')) return;
+  location.href = isIOS ? 'kakaotalk://web/openExternal?url=' + encodeURIComponent(here)
+    : `intent://${here.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+});
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('installbtn').hidden = false; });
-window.addEventListener('appinstalled', () => { deferred = null; $('installbtn').hidden = true; });
-if (isIOS && !standalone) $('installbtn').hidden = false;
+window.addEventListener('appinstalled', () => { deferred = null; $('installbtn').hidden = true; $('iosinfo').hidden = true; });
+/* 설치 전이면 휴대폰에서는 항상 버튼을 보여 줌 (자동 설치 창이 없는 브라우저도 안내가 나오게) */
+if (!standalone && (isIOS || isAndroid || inApp)) $('installbtn').hidden = false;
+if (!standalone && inApp) installHelp();
 $('installbtn').addEventListener('click', async () => {
-  if (deferred){ deferred.prompt(); await deferred.userChoice.catch(() => {}); deferred = null; $('installbtn').hidden = true; }
-  else if (isIOS) $('iosinfo').hidden = !$('iosinfo').hidden;
+  if (deferred){ deferred.prompt(); await deferred.userChoice.catch(() => {}); deferred = null; return; }
+  if ($('iosinfo').hidden) installHelp(); else $('iosinfo').hidden = true;
 });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
