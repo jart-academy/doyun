@@ -1,7 +1,8 @@
 /* 도윤 시간표 — 알림 서버 함수
    1) notifyChange : 가족이 휴원·임시 변경·메모·일정 추가를 등록하면,
                      등록한 사람을 뺀 나머지 가족 휴대폰으로 알림
-   2) busReminder  : 학원 차량 등원(탑승) 30분 전에 가족 모두에게 알림
+   2) busReminder  : 학원 차량 등원(탑승) 30분 전에 가족 모두에게 알림,
+                     아빠 차 등원 30분 전에는 '아빠 차 알림 받기'를 켠 휴대폰에만 알림
                      (휴원이면 안 보내고, 임시 변경이면 바뀐 시간 기준)
    기본 시간표는 앱과 같은 schedule.json 을 읽어요. */
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
@@ -91,21 +92,22 @@ exports.notifyChange = onDocumentCreated({ document: 'changes/{id}', region: REG
   await send(targets, { title: `🚌 ${who}님이 시간표를 바꿨어요`, body, tag: `chg-${event.params.id}` });
 });
 
-/* 오늘 학원 차량 등원(탑승) 목록 — 휴원·임시 변경 반영 */
+/* 오늘 학원 차량·아빠 차 등원 목록 — 휴원·임시 변경 반영 */
+const RIDES = ['bus', 'car'];
 function busToday(sch, today, changes) {
   const cls = classMap(sch);
   const list = [];
   for (const it of sch.week[today.idx] || []) {
     const first = it.steps && it.steps[0];
-    if (!first || first[2] !== 'bus') continue;
+    if (!first || !RIDES.includes(first[2])) continue;
     const cancelled = changes.some(c => c.c === it.id && ((c.kind === 'off' && c.date === today.date) || (c.kind === 'move' && c.from === today.date)));
-    if (!cancelled) list.push({ key: `${it.id}`, it, time: first[0], temp: null });
+    if (!cancelled) list.push({ key: `${it.id}`, it, how: first[2], time: first[0], temp: null });
   }
   for (const c of changes) {
     if (c.kind !== 'move' || c.date !== today.date || !cls[c.c]) continue;
     const it = cls[c.c], first = it.steps[0];
-    if (first[2] !== 'bus' || !/^\d{2}:\d{2}$/.test(c.start || '')) continue;
-    list.push({ key: `m-${c.id}`, it, time: c.start, temp: c });
+    if (!RIDES.includes(first[2]) || !/^\d{2}:\d{2}$/.test(c.start || '')) continue;
+    list.push({ key: `m-${c.id}`, it, how: first[2], time: c.start, temp: c });
   }
   return list;
 }
@@ -129,14 +131,20 @@ exports.busReminder = onSchedule({ schedule: `every ${STEP_MIN} minutes`, timeZo
   });
   if (!due.length) return;
 
-  const tokens = (await db.collection('tokens').get()).docs.map(d => d.id);
+  const docs = (await db.collection('tokens').get()).docs;
+  const everyone = docs.map(d => d.id);
+  const carPeople = docs.filter(d => d.get('car') === true).map(d => d.id);   // 아빠 차 알림 켠 휴대폰만
   for (const x of due) {
+    const car = x.how === 'car';
+    const tokens = car ? carPeople : everyone;
+    if (!tokens.length) continue;
     // 같은 탑승은 한 번만 (서버가 다시 돌아도 중복 안 됨)
-    try { await db.collection('sent').doc(`bus-${now.date}-${x.key}`).create({ at: new Date().toISOString() }); }
+    try { await db.collection('sent').doc(`${x.how}-${now.date}-${x.key}`).create({ at: new Date().toISOString() }); }
     catch (e) { continue; }
     const ac = (sch.academies[x.it.a] || {}).n || '';
     const body = `${tm(x.time)} ${ac} · ${x.it.e} ${x.it.s} ${x.it.steps[0][1]}` + (x.temp ? ' (임시 변경된 시간)' : '');
-    await send(tokens, { title: `🚌 ${BUS_LEAD_MIN}분 뒤 학원 차량 탑승`, body, tag: `bus-${now.date}-${x.key}` });
+    const title = car ? `🚗 ${BUS_LEAD_MIN}분 뒤 아빠 차로 등원` : `🚌 ${BUS_LEAD_MIN}분 뒤 학원 차량 탑승`;
+    await send(tokens, { title, body, tag: `${x.how}-${now.date}-${x.key}` });
   }
 });
 
