@@ -140,6 +140,10 @@ button{cursor:pointer}
 .acct{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:30px;padding:14px 16px;border-radius:16px;background:var(--tab)}
 .acct span{flex:1 1 12em;font-size:14px;font-weight:500}
 .pushmsg{flex:1 1 100%;margin:0;font-size:14px;color:var(--mute)}
+.nameform{flex:1 1 100%;display:grid;gap:6px}
+.nameform label{font-size:14px;font-weight:500;color:var(--mute)}
+.nameform div{display:flex;gap:8px;flex-wrap:wrap}
+.nameform input{flex:1 1 10em;font-size:16px;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .foot{color:var(--mute);font-size:13px;padding-block:24px calc(40px + env(safe-area-inset-bottom,0px));display:grid;gap:4px}
 @media (prefers-reduced-motion:reduce){.now .dot{animation:none!important}}
 @media (max-width:400px){.steps li{grid-template-columns:5.2em minmax(0,1fr);gap:8px}.t b{font-size:21px}.t i{display:block;margin:0}}
@@ -198,7 +202,8 @@ button{cursor:pointer}
   <h2 class="sec" id="wkhead">이번 주 한눈에</h2>
   <ul class="week" id="week"></ul>
 
-  <div class="acct" id="acct" hidden><span id="acctmsg"></span><button type="button" class="btn main" id="loginbtn">구글로 로그인</button><button type="button" class="btn" id="pushbtn" hidden>🔔 알림 켜기</button><button type="button" class="btn" id="logoutbtn" hidden>로그아웃</button><p class="pushmsg" id="pushmsg" hidden></p></div>
+  <div class="acct" id="acct" hidden><span id="acctmsg"></span><button type="button" class="btn main" id="loginbtn">구글로 로그인</button><button type="button" class="btn" id="namebtn" hidden>✏️ 이름 바꾸기</button><button type="button" class="btn" id="pushbtn" hidden>🔔 알림 켜기</button><button type="button" class="btn" id="logoutbtn" hidden>로그아웃</button><p class="pushmsg" id="pushmsg" hidden></p>
+    <form class="nameform" id="nameform" hidden><label for="nameinput">알림에 보일 내 이름</label><div><input type="text" id="nameinput" maxlength="20" placeholder="예: 엄마, 아빠" autocomplete="nickname"><button type="submit" class="btn main" id="namesave">저장</button><button type="button" class="btn" id="namecancel">취소</button></div><p class="pushmsg" id="namemsg" hidden></p></form></div>
 
   <div class="foot"><span id="sync"></span><span id="foot"></span></div>
 </main>
@@ -606,11 +611,12 @@ function renderAcct(){
   if (!auth){ box.hidden = true; return; }
   box.hidden = false;
   $('loginbtn').hidden = !!me; $('logoutbtn').hidden = !me;
+  $('namebtn').hidden = !me || canWrite !== true || !$('nameform').hidden;
   renderPush();
   const mail = me && (me.email || (me.providerData || []).map(x => x && x.email).find(Boolean) || '이메일 없는 계정');
   $('acctmsg').textContent = !me ? '가족 계정으로 로그인하면 휴원·임시 변경을 함께 보고 고칠 수 있어요.'
     : canWrite === false ? `${mail}은(는) 가족 목록에 없는 계정이에요. 규칙에 적은 이메일과 같은지 확인하고, 다르면 로그아웃 후 그 계정으로 로그인해 주세요. (${lastErr})`
-    : `${mail} 로그인됨`;
+    : me.displayName ? `${me.displayName} (${mail}) 로그인됨` : `${mail} 로그인됨`;
 }
 (function initFirebase(){
   const cfg = window.FIREBASE_CONFIG;
@@ -626,6 +632,7 @@ function renderAcct(){
     auth.getRedirectResult().catch(() => {});
     auth.onAuthStateChanged(u => {
       me = u; canWrite = null; changes = []; lastErr = '';
+      if (u) applySavedName();
       if (u) subscribe(); else { if (unsub){ unsub(); unsub = null; } $('sync').textContent = ''; }
       renderAll(); renderAcct();
     });
@@ -644,6 +651,35 @@ $('loginbtn').addEventListener('click', async () => {
   }
 });
 $('logoutbtn').addEventListener('click', async () => { await pushOff(true); auth.signOut(); });
+
+/* ── 내 이름 (알림에 "○○님이 시간표를 바꿨어요"로 나옴) ──
+   구글 계정 이름 대신 이 앱에서만 쓰는 이름. 로그인 정보에 저장되고, 이 휴대폰에도 기억해 둠 */
+const nameKey = () => 'doyun-name-' + (me ? me.uid : '');
+function applySavedName(){
+  let v = ''; try { v = localStorage.getItem(nameKey()) || ''; } catch (e) {}
+  if (v && me.displayName !== v) me.updateProfile({displayName: v}).then(renderAcct).catch(() => {});
+}
+function closeName(){ $('nameform').hidden = true; $('namemsg').hidden = true; renderAcct(); }
+$('namebtn').addEventListener('click', () => {
+  $('nameinput').value = (me && me.displayName) || '';
+  $('nameform').hidden = false; $('namemsg').hidden = true; renderAcct();
+  $('nameinput').focus();
+});
+$('namecancel').addEventListener('click', closeName);
+$('nameform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = $('nameinput').value.trim().replace(/\s+/g, ' ').slice(0, 20);
+  const m = $('namemsg');
+  if (!v){ m.textContent = '이름을 적어 주세요.'; m.hidden = false; return; }
+  $('namesave').disabled = true;
+  try {
+    await me.updateProfile({displayName: v});
+    try { localStorage.setItem(nameKey(), v); } catch (err) {}
+    if (pushTok) db.collection('tokens').doc(pushTok).set({uid: me.uid, name: myName(), at: new Date().toISOString(), ua: navigator.userAgent.slice(0,200)}).catch(() => {});
+    closeName();
+  } catch (err) { m.textContent = '저장하지 못했어요. 잠시 후 다시 눌러 주세요.'; m.hidden = false; }
+  finally { $('namesave').disabled = false; }
+});
 
 /* ── 푸시 알림: 다른 가족이 변경을 등록하면 이 휴대폰으로 알림 (내가 등록한 건 안 옴 → 서버 함수가 걸러 줌) ── */
 let messaging = null, pushTok = '', pushBusy = false, pushChecked = false;
