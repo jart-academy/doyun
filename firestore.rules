@@ -34,6 +34,21 @@ service cloud.firestore {
       allow delete: if family() && resource.data.uid == request.auth.uid;
     }
 
+    // 가족 한마디: 가족만 읽고 쓰기, 지우기는 쓴 사람만 (exp = 사라질 시각, 최대 26시간 뒤)
+    match /messages/{id} {
+      allow read: if family();
+      allow create: if family()
+        && request.resource.data.keys().hasOnly(['text','by','name','at','exp'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 60
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.at is string
+        && request.resource.data.exp is int
+        && request.resource.data.exp <= request.time.toMillis() + 26 * 3600 * 1000;
+      allow delete: if family() && resource.data.by == request.auth.uid;
+    }
+
     match /changes/{id} {
       allow read: if family();
       allow create: if family() && validChange();

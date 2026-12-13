@@ -4,6 +4,8 @@
    2) busReminder  : 학원 차량 등원(탑승) 30분 전에 가족 모두에게 알림,
                      아빠 차 등원 30분 전에는 '아빠 차 알림 받기'를 켠 휴대폰에만 알림
                      (휴원이면 안 보내고, 임시 변경이면 바뀐 시간 기준)
+   3) notifyMessage: 가족 한마디를 보내면 보낸 사람을 뺀 가족에게 알림
+                     (지난 한마디는 busReminder가 5분마다 지워요)
    기본 시간표는 앱과 같은 schedule.json 을 읽어요. */
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -92,6 +94,24 @@ exports.notifyChange = onDocumentCreated({ document: 'changes/{id}', region: REG
   await send(targets, { title: `🚌 ${who}님이 시간표를 바꿨어요`, body, tag: `chg-${event.params.id}` });
 });
 
+/* 3) 가족 한마디 알림 — 보낸 사람 본인은 제외 */
+exports.notifyMessage = onDocumentCreated({ document: 'messages/{id}', region: REGION }, async (event) => {
+  const m = event.data && event.data.data();
+  if (!m || !m.text) return;
+  const snap = await getFirestore().collection('tokens').get();
+  const targets = snap.docs.filter(d => d.get('uid') && d.get('uid') !== m.by).map(d => d.id);
+  if (!targets.length) return;
+  let who = String(m.name || '').slice(0, 40);
+  if (!who) { try { const u = await getAuth().getUser(m.by); who = u.displayName || (u.email || '').split('@')[0]; } catch (e) {} }
+  await send(targets, { title: `💬 ${who || '가족'}의 한마디`, body: String(m.text).slice(0, 60), tag: `msg-${event.params.id}` });
+});
+
+/* 지난 한마디 지우기 (앱은 시간이 지나면 이미 안 보여 줌, 저장소 정리용) */
+async function cleanMessages(db) {
+  const old = await db.collection('messages').where('exp', '<', Date.now()).limit(200).get();
+  await Promise.all(old.docs.map(d => d.ref.delete().catch(() => {})));
+}
+
 /* 오늘 학원 차량·아빠 차 등원 목록 — 휴원·임시 변경 반영 */
 const RIDES = ['bus', 'car'];
 function busToday(sch, today, changes) {
@@ -114,6 +134,7 @@ function busToday(sch, today, changes) {
 
 /* 2) 학원 차량 탑승 30분 전 알림 — 5분마다 확인 */
 exports.busReminder = onSchedule({ schedule: `every ${STEP_MIN} minutes`, timeZone: 'Asia/Seoul', region: REGION }, async () => {
+  await cleanMessages(getFirestore()).catch(e => console.warn('cleanMessages', e.message));
   const sch = await schedule();
   if (!sch) return;
   const now = seoulNow();

@@ -101,3 +101,9 @@ Cloud Shell에서:
 cd ~/doyun && git pull && npm --prefix functions install && npx -y firebase-tools@latest deploy --only functions --project doyun-b495d --force
 ```
 (`schedule.json`만 고쳤을 땐 다시 올릴 필요 없어요. 서버가 10분 안에 새 시간표를 읽어요.)
+
+### 가족 한마디
+
+앱 위쪽 **💬 한마디**로 가족에게 짧은 말(60자)을 보내요. 앱 맨 위에 **보낸 날 밤 12시까지**(최소 2시간) 보이고,
+보낸 사람을 뺀 가족에게 알림이 가요. 내가 쓴 말은 ✕로 먼저 지울 수 있어요.
+규칙에 `match /messages/{id} { ... }` 블록이 있어야 해요.

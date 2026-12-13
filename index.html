@@ -148,17 +148,44 @@ button{cursor:pointer}
 .nameform div{display:flex;gap:8px;flex-wrap:wrap}
 .nameform input{flex:1 1 10em;font-size:16px;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .foot{color:var(--mute);font-size:13px;padding-block:24px calc(40px + env(safe-area-inset-bottom,0px));display:grid;gap:4px}
+/* 가족 한마디 */
+.saybtn{flex:none;border:0;border-radius:999px;min-height:40px;padding:6px 14px;font-size:14px;font-weight:700;background:var(--busink);color:var(--bus)}
+.msgs{display:grid;gap:10px;margin-top:14px}
+.msg{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start}
+.msg .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-family:Jua,sans-serif;font-size:15px;line-height:1;background:#fff8e2;color:#1a1814;box-shadow:inset 0 0 0 2px rgba(26,24,20,.15);overflow:hidden;white-space:nowrap}
+.msg .bub{position:relative;background:#fff;color:#1a1814;border-radius:4px 18px 18px 18px;padding:10px 14px 9px;box-shadow:0 2px 0 rgba(26,24,20,.12)}
+.msg .bub p{margin:0;font-family:Jua,"Noto Sans KR",sans-serif;font-size:21px;line-height:1.25;overflow-wrap:anywhere;white-space:pre-line}
+.msg.mine .bub p{padding-right:34px}
+.msg .meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:12.5px;color:#6d675a}
+.msg .meta i{font-style:normal}
+.mx{position:absolute;top:4px;right:4px;border:0;border-radius:999px;background:transparent;color:#a9a293;font-size:14px;min-width:36px;min-height:36px;padding:0 8px}
+.mx.arm{background:var(--eye);color:#fff;font-weight:700}
+.sheetbg{position:fixed;inset:0;background:rgba(20,19,15,.45);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;max-width:640px;margin:0 auto;background:var(--bg);color:var(--ink);border-radius:24px 24px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.18)}
+.sheet .grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 12px}
+.sheet h3{font-size:24px;margin:0 0 4px}
+.sheet .sub{margin:0 0 12px;font-size:14px;color:var(--mute)}
+.sheet textarea{width:100%;min-height:92px;border-radius:14px;border:2px solid var(--ink);padding:12px 14px;font:22px/1.3 Jua,"Noto Sans KR",sans-serif;background:var(--card);color:var(--ink);resize:none}
+.sheet .cnt{text-align:right;font-size:12.5px;color:var(--mute);margin-top:4px}
+.chips2{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.chips2 button{border:0;border-radius:999px;min-height:40px;padding:6px 14px;font-size:15px;font-weight:500;background:var(--tab);color:var(--ink)}
+.sheet .row{display:flex;gap:10px;align-items:center}
+.sheet .row small{flex:1;font-size:13px;color:var(--mute);line-height:1.4}
+.sheet .send{border:0;border-radius:999px;min-height:50px;padding:0 24px;font-size:17px;font-weight:700;background:#ffc83d;color:#1a1814;box-shadow:inset 0 0 0 2px #1a1814}
+.sheet .send:disabled{opacity:.5}
+.sheet .err{margin:8px 0 0;color:var(--eye);font-size:14px}
 @media (prefers-reduced-motion:reduce){.now .dot{animation:none!important}}
 @media (max-width:400px){.steps li{grid-template-columns:5.2em minmax(0,1fr);gap:8px}.t b{font-size:21px}.t i{display:block;margin:0}}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <div class="hrow"><h1>도윤이 학원 시간표</h1><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="skinbtn" id="installbtn" hidden>📲 앱 설치</button><button type="button" class="skinbtn" id="skinbtn" aria-expanded="false" aria-controls="skins">🎨 테마</button></span></div>
+  <div class="hrow"><h1>도윤이 학원 시간표</h1><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="saybtn" id="saybtn" hidden>💬 한마디</button><button type="button" class="skinbtn" id="installbtn" hidden>📲 앱 설치</button><button type="button" class="skinbtn" id="skinbtn" aria-expanded="false" aria-controls="skins">🎨 테마</button></span></div>
   <div class="skins" id="skins" hidden></div>
   <p class="iosinfo" id="iosinfo" hidden>아이폰: 사파리 아래쪽 공유 버튼(□↑) → <b>홈 화면에 추가</b>를 누르면 앱처럼 설치돼요.</p>
   <div class="date" id="date"></div>
   <div class="now" id="now"><span class="dot"></span><div><b>오늘 일정을 불러오는 중</b></div></div>
+  <div class="msgs" id="msgs" aria-live="polite" hidden></div>
 </div></header>
 <nav class="days" aria-label="주·요일 선택">
   <div class="wrap wkbar"><button type="button" class="wkbtn" id="wprev" aria-label="이전 주">◀</button><span id="wlabel"></span><button type="button" class="wkbtn" id="wnext" aria-label="다음 주">▶</button></div>
@@ -210,6 +237,17 @@ button{cursor:pointer}
 
   <div class="foot"><span id="sync"></span><span id="foot"></span></div>
 </main>
+<div class="sheetbg" id="saybg" hidden></div>
+<form class="sheet" id="saysheet" role="dialog" aria-modal="true" aria-labelledby="sayhead" hidden>
+  <div class="grab"></div>
+  <h3 id="sayhead">💬 가족에게 한마디</h3>
+  <p class="sub">앱 화면 맨 위에 뜨고, 가족 휴대폰에 알림이 가요</p>
+  <textarea id="saytext" maxlength="60" rows="3" placeholder="예: 도윤아! 잘 갔다와~" aria-label="가족에게 보낼 말"></textarea>
+  <div class="cnt"><span id="saycnt">0</span> / 60</div>
+  <div class="chips2" id="saychips"><button type="button">잘 갔다와~</button><button type="button">힘내! 💪</button><button type="button">사랑해 ❤️</button><button type="button">밥 꼭 먹어</button><button type="button">수고했어 👏</button></div>
+  <div class="row"><small>보낸 말은 오늘 밤 12시에<br>자동으로 사라져요</small><button type="button" class="btn" id="saycancel">취소</button><button type="submit" class="send" id="saysend">보내기</button></div>
+  <p class="err" id="sayerr" hidden></p>
+</form>
 <script src="firebase-config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -581,20 +619,88 @@ let subWeek = '', lastErr = '';
 function subscribe(){
   if (unsub){ unsub(); unsub = null; }
   if (!db || !me) return;
+  subscribeMsgs();
   subWeek = weekStr;
   $('sync').textContent = '가족 공유 데이터 불러오는 중…';
   unsub = db.collection('changes').where('date','>=',weekStr).onSnapshot({includeMetadataChanges:true}, snap => {
     changes = snap.docs.map(d => clean(d.id, d.data())).filter(Boolean);
     canWrite = true;
     $('sync').textContent = snap.metadata.fromCache ? '오프라인 · 마지막으로 받은 변경 사항을 보여 줘요.' : '변경 사항이 가족 모두에게 바로 보여요.';
-    renderAll(); renderAcct(); refreshPush();
+    renderAll(); renderAcct(); renderMsgs(); refreshPush();
   }, err => {
     changes = []; unsub = null; lastErr = (err && err.code) || 'unknown';
     if (err && err.code === 'permission-denied'){ canWrite = false; $('sync').textContent = ''; }
     else $('sync').textContent = '공유 데이터 연결이 끊겼어요. 앱을 다시 열어 주세요.';
-    renderAll(); renderAcct();
+    renderAll(); renderAcct(); renderMsgs();
   });
 }
+/* ── 가족 한마디: 보낸 날 밤 12시까지(최소 2시간) 앱 맨 위에 보이고, 다른 가족에게 알림 ── */
+let msgs = [], unsubMsg = null, msgArm = null, msgArmT = 0;
+const MSG_MIN_MS = 2 * 3600 * 1000;
+function stopMsgs(){ if (unsubMsg){ unsubMsg(); unsubMsg = null; } msgs = []; renderMsgs(); }
+function subscribeMsgs(){
+  if (unsubMsg){ unsubMsg(); unsubMsg = null; }
+  unsubMsg = db.collection('messages').where('exp','>',Date.now()).onSnapshot(snap => {
+    msgs = snap.docs.map(d => {
+      const x = d.data() || {};
+      const text = String(x.text || '').slice(0,60).trim(), exp = Number(x.exp), at = new Date(String(x.at || ''));
+      if (!text || !isFinite(exp) || isNaN(at)) return null;
+      return {id:d.id, text, exp, at, by:String(x.by || ''), name:String(x.name || '가족').slice(0,40)};
+    }).filter(Boolean).sort((a,b) => b.at - a.at);
+    renderMsgs();
+  }, () => { unsubMsg = null; msgs = []; renderMsgs(); });
+}
+const hm = d => `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${pad(d.getMinutes())}`;
+function untilText(exp){
+  const e = new Date(exp);
+  if (e.getHours() === 0 && e.getMinutes() === 0) return '오늘 밤 12시에 사라져요';
+  return `${hm(e)}에 사라져요`;
+}
+function renderMsgs(){
+  const box = $('msgs'), now = Date.now();
+  $('saybtn').hidden = !editable();
+  const list = msgs.filter(m => m.exp > now).slice(0, 3);
+  box.hidden = !list.length;
+  box.innerHTML = list.map(m => {
+    const mine = me && m.by === me.uid;
+    return `<div class="msg${mine ? ' mine' : ''}"><span class="av" aria-hidden="true">${esc([...m.name].slice(0,2).join(''))}</span><div class="bub">`
+      + (mine ? `<button type="button" class="mx${msgArm === m.id ? ' arm' : ''}" data-mdel="${esc(m.id)}" aria-label="내가 쓴 말 지우기">${msgArm === m.id ? '지우기' : '✕'}</button>` : '')
+      + `<p>${esc(m.text)}</p><div class="meta"><span>${esc(m.name)} · ${hm(m.at)}</span><i>${untilText(m.exp)}</i></div></div></div>`;
+  }).join('');
+}
+$('msgs').addEventListener('click', e => {
+  const b = e.target.closest('[data-mdel]'); if (!b) return;
+  const id = b.dataset.mdel;
+  if (msgArm !== id){ msgArm = id; renderMsgs(); clearTimeout(msgArmT); msgArmT = setTimeout(() => { msgArm = null; renderMsgs(); }, 3000); return; }
+  msgArm = null; db.collection('messages').doc(id).delete().catch(() => {});
+});
+function openSay(){
+  $('saytext').value = ''; $('saycnt').textContent = '0'; $('sayerr').hidden = true;
+  $('saybg').hidden = false; $('saysheet').hidden = false; $('saytext').focus();
+}
+function closeSay(){ $('saybg').hidden = true; $('saysheet').hidden = true; }
+$('saybtn').addEventListener('click', () => { if (editable()) openSay(); });
+$('saybg').addEventListener('click', closeSay);
+$('saycancel').addEventListener('click', closeSay);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('saysheet').hidden) closeSay(); });
+$('saytext').addEventListener('input', () => { $('saycnt').textContent = String($('saytext').value.length); });
+$('saychips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('saytext').value = b.textContent; $('saycnt').textContent = String(b.textContent.length); $('saytext').focus();
+});
+$('saysheet').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $('saytext').value.trim().slice(0,60), err = $('sayerr');
+  if (!text){ err.textContent = '보낼 말을 적어 주세요.'; err.hidden = false; return; }
+  const now = new Date(), midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  const doc = {text, by: me.uid, name: myName(), at: now.toISOString(), exp: Math.max(midnight, now.getTime() + MSG_MIN_MS)};
+  $('saysend').disabled = true;
+  try {
+    db.collection('messages').add(doc).catch(er => { err.textContent = er && er.code === 'permission-denied' ? '보내지 못했어요. Firebase 규칙에 messages 블록이 추가됐는지 확인해 주세요.' : '보내지 못했어요. 잠시 후 다시 보내 주세요.'; err.hidden = false; $('saysheet').hidden = false; $('saybg').hidden = false; });
+    closeSay();
+  } finally { $('saysend').disabled = false; }
+});
+
 function renderAcct(){
   const box = $('acct');
   if (!auth){ box.hidden = true; return; }
@@ -622,7 +728,7 @@ function renderAcct(){
     auth.onAuthStateChanged(u => {
       me = u; canWrite = null; changes = []; lastErr = '';
       if (u) applySavedName();
-      if (u) subscribe(); else { if (unsub){ unsub(); unsub = null; } $('sync').textContent = ''; }
+      if (u) subscribe(); else { if (unsub){ unsub(); unsub = null; } stopMsgs(); $('sync').textContent = ''; }
       renderAll(); renderAcct();
     });
   } catch (e) { db = null; auth = null; $('sync').textContent = '가족 공유 설정을 확인해 주세요 (firebase-config.js).'; }
@@ -806,6 +912,7 @@ function tick(){
   if (me && (weekStr !== subWeek || !unsub)){ canWrite = null; subscribe(); }
   if (todayStr !== lastDay){ lastDay = todayStr; wk = 0; sel = todayIdx; renderAll(); }
   else { renderNow(); if (wk === 0 && sel === todayIdx && !document.querySelector('.x.arm')) renderDay(); }
+  if (!msgArm) renderMsgs();
 }
 setInterval(tick, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
