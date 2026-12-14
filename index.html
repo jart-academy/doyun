@@ -816,9 +816,11 @@ $('carchk').addEventListener('change', async () => {
   }
   $('carchk').checked = carOn; $('carchk').disabled = false;
 });
-async function saveToken(){
+async function saveToken(fresh){
   const reg = await navigator.serviceWorker.ready;
   messaging = messaging || firebase.messaging();
+  /* fresh: 휴대폰에 저장된 옛 주소를 버리고 새 주소를 받음 (구글이 옛 주소를 끊은 경우 대비) */
+  if (fresh) { try { await messaging.deleteToken(); } catch (e) {} }
   const t = await messaging.getToken({serviceWorkerRegistration: reg});
   if (!t) throw new Error('no token');
   if (pushTok && pushTok !== t) db.collection('tokens').doc(pushTok).delete().catch(() => {});
@@ -844,7 +846,11 @@ async function pushOff(quiet){
 function refreshPush(){
   if (pushChecked || !pushTok || !pushOK() || Notification.permission !== 'granted') return;
   pushChecked = true;
-  saveToken().catch(() => {}).finally(renderPush);
+  // 3일에 한 번은 알림 주소를 완전히 새로 받음
+  let last = 0; try { last = +localStorage.getItem('doyun-push-fresh') || 0; } catch (e) {}
+  const fresh = Date.now() - last > 3 * 864e5;
+  saveToken(fresh).then(() => { if (fresh) try { localStorage.setItem('doyun-push-fresh', String(Date.now())); } catch (e) {} })
+    .catch(() => {}).finally(renderPush);
 }
 $('pushbtn').addEventListener('click', () => { if (pushBusy) return; (pushTok && Notification.permission === 'granted') ? pushOff(false) : pushOn(); });
 
