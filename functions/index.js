@@ -61,7 +61,12 @@ async function send(tokens, data) {
   const res = await getMessaging().sendEachForMulticast({
     tokens,
     data: { url: APP_URL, ...data },
-    webpush: { headers: { Urgency: 'high', TTL: '3600' }, fcmOptions: { link: APP_URL } }
+    // notification 도 함께 넣어 아이폰(사파리)·안드로이드 모두에서 알림이 확실히 뜨게 함
+    webpush: {
+      headers: { Urgency: 'high', TTL: '3600' },
+      notification: { title: data.title, body: data.body, icon: APP_URL + 'icons/icon-192.png', tag: data.tag },
+      fcmOptions: { link: APP_URL }
+    }
   });
   // 더 이상 쓰지 않는 휴대폰(앱 삭제·알림 끔)의 주소는 정리
   const dead = [];
@@ -133,7 +138,8 @@ function busToday(sch, today, changes) {
 }
 
 /* 2) 학원 차량 탑승 30분 전 알림 — 5분마다 확인 */
-exports.busReminder = onSchedule({ schedule: `every ${STEP_MIN} minutes`, timeZone: 'Asia/Seoul', region: REGION }, async () => {
+// 매시 0·5·10…분에 맞춰 실행 (시계에 맞춰야 시작이 늦어져도 빠뜨리지 않음)
+exports.busReminder = onSchedule({ schedule: `*/${STEP_MIN} * * * *`, timeZone: 'Asia/Seoul', region: REGION }, async () => {
   await cleanMessages(getFirestore()).catch(e => console.warn('cleanMessages', e.message));
   const sch = await schedule();
   if (!sch) return;
@@ -145,10 +151,11 @@ exports.busReminder = onSchedule({ schedule: `every ${STEP_MIN} minutes`, timeZo
   ]);
   const changes = [...a.docs, ...b.docs].map(d => ({ id: d.id, ...d.data() }));
 
-  // 탑승까지 남은 시간이 (30-5, 30]분이면 지금 보냄 → 5분마다 돌아도 한 번만 걸림
+  // 탑승까지 남은 시간이 23~30분이면 보냄 (실행이 조금 늦거나 한 번 건너뛰어도 걸리게 넉넉히,
+  //  같은 탑승은 sent 기록으로 한 번만)
   const due = busToday(sch, now, changes).filter(x => {
     const left = toMin(x.time) - now.min;
-    return left > BUS_LEAD_MIN - STEP_MIN && left <= BUS_LEAD_MIN;
+    return left > BUS_LEAD_MIN - STEP_MIN - 3 && left <= BUS_LEAD_MIN;
   });
   if (!due.length) return;
 
