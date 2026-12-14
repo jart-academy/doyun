@@ -68,6 +68,9 @@ async function send(tokens, data) {
       fcmOptions: { link: APP_URL }
     }
   });
+  // 결과 기록 (Firebase 콘솔 → Functions → 로그에서 확인)
+  const fails = res.responses.map((r, i) => r.error ? `${tokens[i].slice(0, 12)}…:${r.error.code}` : null).filter(Boolean);
+  console.log(`[알림] ${data.title} | 성공 ${res.successCount} / 실패 ${res.failureCount}`, fails.join(' '));
   // 더 이상 쓰지 않는 휴대폰(앱 삭제·알림 끔)의 주소는 정리
   const dead = [];
   res.responses.forEach((r, i) => {
