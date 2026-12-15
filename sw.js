@@ -3,9 +3,9 @@
    - 폰트·Firebase 라이브러리: 한 번 받으면 저장해 두고 씀
    - 가족 공유 데이터(Firestore)·로그인: 여기서 건드리지 않음 (Firebase가 직접 오프라인 처리)
    파일 목록을 바꾸면 VERSION 숫자를 올려 주세요. */
-const VERSION = 'doyun-v11';
+const VERSION = 'doyun-v12';
 const SHELL = ['./', './index.html', './manifest.json', './firebase-config.js', './schedule.json',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
+  './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/badge-96.png'];
 const LIBS = ['https://www.gstatic.com/firebasejs/', 'https://fonts.googleapis.com/', 'https://fonts.gstatic.com/'];
 
 self.addEventListener('install', e => {
@@ -45,7 +45,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(title, {
     body: n.body || x.body || '시간표에 변경이 있어요.',
     icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
+    badge: 'icons/badge-96.png',
     tag: x.tag || undefined,
     renotify: !!x.tag,
     data: {url: x.url || self.registration.scope}
