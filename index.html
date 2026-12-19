@@ -817,13 +817,19 @@ $('carchk').addEventListener('change', async () => {
   }
   $('carchk').checked = carOn; $('carchk').disabled = false;
 });
-async function saveToken(fresh){
+async function getTok(fresh){
   const reg = await navigator.serviceWorker.ready;
   messaging = messaging || firebase.messaging();
-  /* fresh: 휴대폰에 저장된 옛 주소를 버리고 새 주소를 받음 (구글이 옛 주소를 끊은 경우 대비) */
+  /* fresh: 휴대폰에 남은 옛 주소를 버리고 새 주소를 받음 */
   if (fresh) { try { await messaging.deleteToken(); } catch (e) {} }
-  const t = await messaging.getToken({serviceWorkerRegistration: reg});
-  if (!t) throw new Error('no token');
+  for (let k = 0; ; k++){
+    try { const t = await messaging.getToken({serviceWorkerRegistration: reg}); if (t) return t; } catch (e) { if (k >= 2) throw e; }
+    if (k >= 2) throw new Error('no token');
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+async function saveToken(fresh){
+  const t = await getTok(fresh);
   if (pushTok && pushTok !== t) db.collection('tokens').doc(pushTok).delete().catch(() => {});
   await db.collection('tokens').doc(t).set(tokenDoc());
   savePushTok(t);
@@ -843,15 +849,22 @@ async function pushOff(quiet){
   try { messaging = messaging || firebase.messaging(); await messaging.deleteToken(); } catch (e) {}
   if (!quiet) renderPush();
 }
-/* 앱을 열 때마다 알림 주소를 새로 고쳐 둠 (휴대폰이 주소를 바꾸는 경우 대비) */
+/* 앱을 열 때마다 알림 연결을 점검:
+   - 휴대폰 주소가 바뀌었으면 새 주소로 등록
+   - 같은 주소인데 서버 목록에서 지워졌으면(구글이 끊은 주소) 새 주소를 받아 다시 등록 */
+async function checkPush(){
+  const t = await getTok(false);
+  if (t !== pushTok) return saveToken(false);
+  try { await db.collection('tokens').doc(t).update(tokenDoc()); }
+  catch (e) {
+    if (e && e.code === 'not-found') return saveToken(true);
+    throw e;
+  }
+}
 function refreshPush(){
   if (pushChecked || !pushTok || !pushOK() || Notification.permission !== 'granted') return;
   pushChecked = true;
-  // 3일에 한 번은 알림 주소를 완전히 새로 받음
-  let last = 0; try { last = +localStorage.getItem('doyun-push-fresh') || 0; } catch (e) {}
-  const fresh = Date.now() - last > 3 * 864e5;
-  saveToken(fresh).then(() => { if (fresh) try { localStorage.setItem('doyun-push-fresh', String(Date.now())); } catch (e) {} })
-    .catch(() => {}).finally(renderPush);
+  checkPush().catch(() => {}).finally(renderPush);
 }
 $('pushbtn').addEventListener('click', () => { if (pushBusy) return; (pushTok && Notification.permission === 'granted') ? pushOff(false) : pushOn(); });
 
