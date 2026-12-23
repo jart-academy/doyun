@@ -801,7 +801,7 @@ function renderPush(){
   b.textContent = pushBusy ? '잠시만요…' : on ? '🔕 알림 끄기' : '🔔 알림 켜기';
   m.hidden = !(on || perm === 'denied');
   m.textContent = perm === 'denied' ? '이 휴대폰에서 알림이 차단돼 있어요. 휴대폰 설정 → 알림에서 이 앱(또는 브라우저)을 허용해 주세요.'
-    : '다른 가족이 휴원·변경을 등록하면 이 휴대폰으로 알림이 와요. 내가 등록한 건 오지 않아요. 학원 차량 탑승 30분 전에도 알려 줘요.';
+    : '다른 가족이 휴원·변경을 등록하면 이 휴대폰으로 알림이 와요. 내가 등록한 건 오지 않아요. 그날 첫 일정은 30분 전, 다음 일정은 10분 전에도 알려 줘요.';
   $('cartog').hidden = !on; $('carchk').checked = carOn; $('carchk').disabled = pushBusy;
 }
 $('carchk').addEventListener('change', async () => {
