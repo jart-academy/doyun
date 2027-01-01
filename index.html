@@ -140,6 +140,8 @@ button{cursor:pointer}
 .up li span{flex:1}
 .acct{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:30px;padding:14px 16px;border-radius:16px;background:var(--tab)}
 .acct span{flex:1 1 12em;font-size:14px;font-weight:500}
+.acct span b{display:block;font-size:16px;font-weight:700}
+.acct span small{display:block;font-size:13px;color:var(--mute);font-weight:400;word-break:break-all}
 .pushmsg{flex:1 1 100%;margin:0;font-size:14px;color:var(--mute)}
 .cartog{flex:1 1 100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:44px;font-size:15px;font-weight:500;cursor:pointer}
 .cartog input{width:22px;height:22px;accent-color:var(--ink);margin:0}
@@ -172,7 +174,7 @@ button{cursor:pointer}
 .chips2 button{border:0;border-radius:999px;min-height:40px;padding:6px 14px;font-size:15px;font-weight:500;background:var(--tab);color:var(--ink)}
 .sheet .row{display:flex;gap:10px;align-items:center}
 .sheet .row small{flex:1;font-size:13px;color:var(--mute);line-height:1.4}
-.sheet .send{border:0;border-radius:999px;min-height:50px;padding:0 24px;font-size:17px;font-weight:700;background:#ffc83d;color:#1a1814;box-shadow:inset 0 0 0 2px #1a1814}
+.sheet .send{border:0;border-radius:999px;min-height:50px;padding:0 24px;font-size:17px;font-weight:700;background:var(--bus);color:var(--busink);box-shadow:inset 0 0 0 2px var(--busink)}
 .sheet .send:disabled{opacity:.5}
 .sheet .err{margin:8px 0 0;color:var(--eye);font-size:14px}
 @media (prefers-reduced-motion:reduce){.now .dot{animation:none!important}}
@@ -233,7 +235,7 @@ button{cursor:pointer}
   <h2 class="sec" id="wkhead">이번 주 한눈에</h2>
   <ul class="week" id="week"></ul>
 
-  <div class="acct" id="acct" hidden><span id="acctmsg"></span><button type="button" class="btn main" id="loginbtn">구글로 로그인</button><button type="button" class="btn" id="namebtn" hidden>✏️ 이름 바꾸기</button><button type="button" class="btn" id="pushbtn" hidden>🔔 알림 켜기</button><button type="button" class="btn" id="logoutbtn" hidden>로그아웃</button><p class="pushmsg" id="pushmsg" hidden></p><label class="cartog" id="cartog" hidden><input type="checkbox" id="carchk"> 🚗 아빠 차 알림 받기 <small>(아빠 차로 가는 수업, 출발 30분 전)</small></label>
+  <div class="acct" id="acct" hidden><span id="acctmsg"></span><button type="button" class="btn main" id="loginbtn">구글로 로그인</button><button type="button" class="btn" id="namebtn" hidden>✏️ 이름 바꾸기</button><button type="button" class="btn" id="pushbtn" hidden>🔔 알림 켜기</button><button type="button" class="btn" id="logoutbtn" hidden>로그아웃</button><p class="pushmsg" id="pushmsg" hidden></p><label class="cartog" id="cartog" hidden><input type="checkbox" id="carchk"> 🚗 아빠 차 알림 받기 <small>아빠 차로 가는 수업을 🚗 아빠 차 알림으로 받아요</small></label>
     <form class="nameform" id="nameform" hidden><label for="nameinput">알림에 보일 내 이름</label><div><input type="text" id="nameinput" maxlength="20" placeholder="예: 엄마, 아빠" autocomplete="nickname"><button type="submit" class="btn main" id="namesave">저장</button><button type="button" class="btn" id="namecancel">취소</button></div><p class="pushmsg" id="namemsg" hidden></p></form></div>
 
   <div class="foot"><span id="sync"></span><span id="foot"></span></div>
@@ -499,10 +501,11 @@ function openForm(mode, a, card){
   $('f-title').value = ''; $('f-start').value = ''; $('f-end').value = ''; $('f-note').value = '';
   $('f-msg').hidden = true;
   const add = mode === 'add';
+  $('f-note').placeholder = add ? '예: 준비물 챙기기' : '예: 선생님 사정으로 휴원';
   if (add){ $('f-head').textContent = '📌 일정 추가'; $('f-datelabel').textContent = '날짜'; }
   else {
     const cl = CLASS[a];
-    $('f-head').textContent = `${cl.e} ${cl.s} 변경 · ${ACADEMY[cl.a].n}`;
+    $('f-head').textContent = `${cl.e} ${ACADEMY[cl.a].n} ${cl.s} 변경`;
     $('f-datelabel').textContent = '원래 수업 날짜';
     $('f-kind').value = 'move'; $('f-to').value = dateOf(sel); $('f-mstart').value = cl.steps[0][0]; $('f-mend').value = cl.steps.at(-1)[0];
   }
@@ -710,9 +713,11 @@ function renderAcct(){
   $('namebtn').hidden = !me || canWrite !== true || !$('nameform').hidden;
   renderPush();
   const mail = me && (me.email || (me.providerData || []).map(x => x && x.email).find(Boolean) || '이메일 없는 계정');
-  $('acctmsg').textContent = !me ? '가족 계정으로 로그인하면 휴원·임시 변경을 함께 보고 고칠 수 있어요.'
+  const msg = !me ? '가족 계정으로 로그인하면 휴원·임시 변경을 함께 보고 고칠 수 있어요.'
     : canWrite === false ? `${mail}은(는) 가족 목록에 없는 계정이에요. 규칙에 적은 이메일과 같은지 확인하고, 다르면 로그아웃 후 그 계정으로 로그인해 주세요. (${lastErr})`
-    : me.displayName ? `${me.displayName} (${mail}) 로그인됨` : `${mail} 로그인됨`;
+    : null;
+  if (msg !== null) $('acctmsg').textContent = msg;
+  else $('acctmsg').innerHTML = `<b>${esc(me.displayName || mail)}</b>${me.displayName ? `<small>${esc(mail)}</small>` : ''}`;
 }
 (function initFirebase(){
   const cfg = window.FIREBASE_CONFIG;
@@ -801,7 +806,7 @@ function renderPush(){
   b.textContent = pushBusy ? '잠시만요…' : on ? '🔕 알림 끄기' : '🔔 알림 켜기';
   m.hidden = !(on || perm === 'denied');
   m.textContent = perm === 'denied' ? '이 휴대폰에서 알림이 차단돼 있어요. 휴대폰 설정 → 알림에서 이 앱(또는 브라우저)을 허용해 주세요.'
-    : '다른 가족이 휴원·변경을 등록하면 이 휴대폰으로 알림이 와요. 내가 등록한 건 오지 않아요. 그날 첫 일정은 30분 전, 다음 일정은 10분 전에도 알려 줘요.';
+    : '가족이 시간표를 바꾸거나 한마디를 보내면 알려 줘요(내가 한 건 빼고). 그날 첫 일정은 30분 전, 다음 일정은 10분 전에 알려 줘요.';
   $('cartog').hidden = !on; $('carchk').checked = carOn; $('carchk').disabled = pushBusy;
 }
 $('carchk').addEventListener('change', async () => {
